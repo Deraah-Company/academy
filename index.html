@@ -1917,7 +1917,7 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
 
         // --- Target Certs Logic ---
         const TARGET_CERTS_STORAGE_KEY = 'targetCertsCountV22';
-        let targetCertsCount = parseInt(localStorage.getItem(TARGET_CERTS_STORAGE_KEY), 10) || 22;
+        let targetCertsCount = parseInt(localStorage.getItem(TARGET_CERTS_STORAGE_KEY), 10) || 26;
         const less3KpiTarget = 10;
 
         window.addEventListener('DOMContentLoaded', () => {
@@ -2301,10 +2301,34 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
         "hasCert": true,
         "path": 4,
         "pathTitle": "المسار الرابع: التميز في تجربة العملاء"
+    },
+    {
+        "certId": 23,
+        "ar": "استراتيجيات البيع خلال فترات التخفيضات (الخليج)",
+        "en": "Sales Strategies During Discount Periods (Gulf)",
+        "hasCert": true,
+        "path": 4,
+        "pathTitle": "المسار الرابع: التميز في تجربة العملاء"
+    },
+    {
+        "certId": 24,
+        "ar": "إغلاق البيع بسرعة وفعالية (الخليج)",
+        "en": "Fast and Effective Sales Closing (Gulf)",
+        "hasCert": true,
+        "path": 4,
+        "pathTitle": "المسار الرابع: التميز في تجربة العملاء"
+    },
+    {
+        "certId": 25,
+        "ar": "التعامل مع ضغط العملاء وضمان تجربة إيجابية (الخليج)",
+        "en": "Handling Customer Pressure and Ensuring a Positive Experience (Gulf)",
+        "hasCert": true,
+        "path": 4,
+        "pathTitle": "المسار الرابع: التميز في تجربة العملاء"
     }
 ];
         // Retain recognition of older reports without adding these courses to the required path.
-        const gulfAdditionalCourseDef = [{"certId":23,"ar":"Delivery Order Software (Gulf)","en":"Delivery Order Software (Gulf)","hasCert":true},{"certId":24,"ar":"Working Under Pressure (Gulf)","en":"Working Under Pressure (Gulf)","hasCert":true},{"certId":25,"ar":"Operating Systems Part 2 (Gulf)","en":"Operating Systems Part 2 (Gulf)","hasCert":true},{"certId":26,"ar":"Air Fresheners (Gulf)","en":"Air Fresheners (Gulf)","hasCert":true}];
+        const gulfAdditionalCourseDef = [{"certId":26,"ar":"Delivery Order Software (Gulf)","en":"Delivery Order Software (Gulf)","hasCert":true},{"certId":27,"ar":"Working Under Pressure (Gulf)","en":"Working Under Pressure (Gulf)","hasCert":true},{"certId":28,"ar":"Operating Systems Part 2 (Gulf)","en":"Operating Systems Part 2 (Gulf)","hasCert":true},{"certId":29,"ar":"Air Fresheners (Gulf)","en":"Air Fresheners (Gulf)","hasCert":true}];
         const GULF_TARGET_STORAGE_KEY = 'academyGulfTargetCoursesV15';
         let gulfTargetCoursesCount = Math.min(gulfTrainingPathDef.length, Math.max(1, parseInt(localStorage.getItem(GULF_TARGET_STORAGE_KEY), 10) || gulfTrainingPathDef.length));
 
@@ -2361,6 +2385,9 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
             { certId: 21, ar: "الاستعداد لموسم الحج", en: "Preparations for the Hajj season", hasCert: true },
             { certId: 22, ar: "بناء تجربة العملاء", en: "Building the Customer Experience", hasCert: true },
             { certId: 23, ar: "التعامل مع اعتراضات وشكاوى العملاء", en: "Handling Customer Objections and Complaints", hasCert: true },
+            { certId: 24, ar: "إغلاق البيع بسرعة وفعالية", en: "Fast and Effective Sales Closing", hasCert: true },
+            { certId: 25, ar: "استراتيجيات البيع خلال فترات التخفيضات", en: "Sales Strategies During Discount Periods", hasCert: true },
+            { certId: 26, ar: "التعامل مع ضغط العملاء وضمان تجربة إيجابية", en: "Handling Customer Pressure and Ensuring a Positive Experience", hasCert: true },
             { ar: "سيناريوهات بيعية باللغة الانجليزية", en: "Sales Scenario By English", hasCert: false },
             { ar: "الكبسولة", en: "Capsule", hasCert: false }
         ];
