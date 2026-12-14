@@ -2185,7 +2185,8 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
     "محمود عباس حسن بلال": "إقليم جده وينبع",
     "وحيد حامد": "إقليم جنوب الرياض والمولات",
     "وسيم يوسف نجمه": "اقليم شمال الرياض و تبوك",
-    "عماد جابر": "Q&A"
+    "عماد جابر": "Q&A",
+    "محمود إبراهيم": "Q&A"
 };
 
         const excludedStatuses = ['استقالة', 'استقاله', 'إنهاء خدمة', 'انهاء خدمة', 'انهاء خدمه', 'انقطاع', 'انتقل إلى', 'انتقل الي', 'نقل'];
@@ -3061,7 +3062,7 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
             try {
                 setTimeout(async () => {
                     try {
-                        const wfData = await readExcel(wfFile);
+                        const wfData = await readExcel(wfFile, { workforce: true });
                         const acData = await readExcel(acFile);
                         let oldAcData = null;
                         if (oldAcFile) oldAcData = await readExcel(oldAcFile);
@@ -3190,7 +3191,115 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
             });
         }
 
-        function readExcel(file) {
+        function normalizeWorkforceText(value) {
+            return cleanString(value)
+                .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+                .replace(/[إأآٱ]/g, 'ا')
+                .replace(/ى/g, 'ي')
+                .replace(/ة/g, 'ه')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+        }
+
+        function findWorkforceHeaderInfo(rows) {
+            const defaults = { found: false, headerRowIndex: 0, idCol: 0, nameCol: 1, hireDateCol: 4, statusCol: 9, supervisorCol: 13, managerCol: 15 };
+            if (!Array.isArray(rows) || !rows.length) return defaults;
+            const scanLimit = Math.min(rows.length, 15);
+            for (let r = 0; r < scanLimit; r++) {
+                const row = rows[r];
+                if (!Array.isArray(row) || row.length < 2) continue;
+                const cells = row.map(normalizeWorkforceText);
+                const idCol = cells.findIndex(c => c === 'الرقم الوظيفي' || c === 'رقم الموظف' || c === 'employee id');
+                if (idCol < 0) continue;
+                const nameCol = cells.findIndex(c => c === 'اسم البائع' || c === 'اسم الموظف' || c === 'الاسم' || c.includes('اسم البائع'));
+                const hireDateCol = cells.findIndex(c => c === 'تاريخ التعيين' || c.includes('تاريخ التعيين'));
+                const statusCol = cells.findIndex(c => c === 'حاله البائع' || c.includes('حاله البائع') || c === 'حاله الموظف');
+                const supervisorCol = cells.findIndex(c => c === 'المشرف' || c === 'مشرف' || c === 'مشرف المبيعات');
+                const exactRegionalManagerCol = cells.findIndex(c => c === 'مدير الاقليم');
+                const managerCols = [];
+                cells.forEach((c, idx) => {
+                    if (c.includes('مدير الاقليم')) managerCols.push(idx);
+                });
+                const managerCol = exactRegionalManagerCol >= 0
+                    ? exactRegionalManagerCol
+                    : (managerCols.length ? managerCols[managerCols.length - 1] : -1);
+
+                const matchedCoreHeaders = [nameCol, hireDateCol, statusCol, supervisorCol, managerCol].filter(i => i >= 0).length;
+                if (matchedCoreHeaders >= 2) {
+                    return {
+                        found: true,
+                        headerRowIndex: r,
+                        idCol,
+                        nameCol: nameCol >= 0 ? nameCol : defaults.nameCol,
+                        hireDateCol: hireDateCol >= 0 ? hireDateCol : defaults.hireDateCol,
+                        statusCol: statusCol >= 0 ? statusCol : defaults.statusCol,
+                        supervisorCol: supervisorCol >= 0 ? supervisorCol : defaults.supervisorCol,
+                        managerCol: managerCol >= 0 ? managerCol : defaults.managerCol
+                    };
+                }
+            }
+            return defaults;
+        }
+
+        function findWorkforceSheetNameByTitle(sheetNames) {
+            if (!Array.isArray(sheetNames) || !sheetNames.length) return null;
+            const exact = sheetNames.find(name => normalizeWorkforceText(name) === 'ارقام جوالات البائعين');
+            if (exact) return exact;
+            const partial = sheetNames.find(name => {
+                const norm = normalizeWorkforceText(name);
+                return norm.includes('ارقام جوالات البائعين') || norm.includes('جوالات البائعين');
+            });
+            return partial || null;
+        }
+
+        function extractWorkforceRowsFromBytes(bytes) {
+            const meta = XLSX.read(bytes, { type: 'array', bookSheets: true });
+            const sheetNames = meta.SheetNames || [];
+            if (!sheetNames.length) return [];
+
+            const namedSheet = findWorkforceSheetNameByTitle(sheetNames);
+            const preferredSheet = namedSheet || (sheetNames.length === 1 ? sheetNames[0] : null);
+
+            if (preferredSheet) {
+                let workbook = XLSX.read(bytes, { type: 'array', cellDates: false, sheets: preferredSheet });
+                if (!workbook.Sheets || !workbook.Sheets[preferredSheet]) {
+                    workbook = XLSX.read(bytes, { type: 'array', cellDates: false });
+                }
+                const ws = workbook.Sheets[preferredSheet] || workbook.Sheets[workbook.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+                const headerInfo = findWorkforceHeaderInfo(rows);
+                return headerInfo.found && headerInfo.headerRowIndex > 0 ? rows.slice(headerInfo.headerRowIndex) : rows;
+            }
+
+            const workbook = XLSX.read(bytes, { type: 'array', cellDates: false });
+            let bestRows = null;
+            let bestScore = -1;
+            for (const name of workbook.SheetNames) {
+                const ws = workbook.Sheets[name];
+                if (!ws) continue;
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+                const headerInfo = findWorkforceHeaderInfo(rows);
+                if (!headerInfo.found) continue;
+                const normName = normalizeWorkforceText(name);
+                let score = 10;
+                if (normName.includes('قاعده البحث') || normName.includes('بحث') || normName.includes('واجهه')) score -= 5;
+                if (headerInfo.statusCol >= 0) score += 2;
+                if (headerInfo.supervisorCol >= 0) score += 2;
+                if (headerInfo.managerCol >= 0) score += 2;
+                if (rows.length > headerInfo.headerRowIndex + 1) score += 1;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestRows = headerInfo.headerRowIndex > 0 ? rows.slice(headerInfo.headerRowIndex) : rows;
+                }
+            }
+            if (bestRows) return bestRows;
+            const fallbackRows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "" });
+            const fallbackHeader = findWorkforceHeaderInfo(fallbackRows);
+            return fallbackHeader.found && fallbackHeader.headerRowIndex > 0 ? fallbackRows.slice(fallbackHeader.headerRowIndex) : fallbackRows;
+        }
+
+        function readExcel(file, options = {}) {
             if (file && /\.csv$/i.test(file.name)) {
                 return readCSV(file);
             }
@@ -3198,7 +3307,12 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
                 const reader = new FileReader();
                 reader.onload = (e) => {
                     try {
-                        const workbook = XLSX.read(new Uint8Array(e.target.result), {type: 'array', cellDates: false});
+                        const bytes = new Uint8Array(e.target.result);
+                        if (options && options.workforce) {
+                            resolve(extractWorkforceRowsFromBytes(bytes));
+                            return;
+                        }
+                        const workbook = XLSX.read(bytes, {type: 'array', cellDates: false});
                         resolve(XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1, defval: ""}));
                     } catch (err) { reject(err); }
                 };
@@ -3220,15 +3334,17 @@ body.studio:not(.studio-legacy) #academyWorkspace{max-width:none;margin:0;paddin
             let allAcIds = new Set();
             explicitExcludedMonths.clear(); // Reset explicit exclusions
 
-            for (let i = 1; i < wfRows.length; i++) {
+            const wfHeader = findWorkforceHeaderInfo(wfRows);
+            const wfStartIndex = wfHeader.found ? wfHeader.headerRowIndex + 1 : 1;
+            for (let i = wfStartIndex; i < wfRows.length; i++) {
                 let row = wfRows[i];
                 if (!row || row.length < 2) continue;
-                let id = cleanString(row[0]); if (!id) continue;
+                let id = cleanString(row[wfHeader.idCol]); if (!id) continue;
                 allWfIds.add(id);
                 
-                let name = cleanString(row[1]), hireDate = row[4], status = cleanString(row[9]);
-                let supervisor = row.length > 13 ? cleanString(row[13]) : "بدون مشرف";
-                let manager = row.length > 15 ? cleanString(row[15]) : "";
+                let name = cleanString(row[wfHeader.nameCol]), hireDate = row[wfHeader.hireDateCol], status = cleanString(row[wfHeader.statusCol]);
+                let supervisor = (wfHeader.supervisorCol >= 0 && row.length > wfHeader.supervisorCol ? cleanString(row[wfHeader.supervisorCol]) : "") || "بدون مشرف";
+                let manager = wfHeader.managerCol >= 0 && row.length > wfHeader.managerCol ? cleanString(row[wfHeader.managerCol]) : "";
                 
                 let emp = { 
                     id, name, hireDate, status, supervisor, manager, 
@@ -10483,10 +10599,11 @@ window.addEventListener('DOMContentLoaded',()=>{
         busy=true;const button=$('studioStart');updateFileCards();button.innerHTML='<i class="fas fa-circle-notch fa-spin"></i> جارٍ التحليل';$('studioDialog').setAttribute('aria-busy','true');$('studioUploadError').hidden=true;
         try{
             await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,40)));
-            const [wf,ac,old]=await Promise.all([readExcel(workforce),readExcel(academy),previous?readExcel(previous):Promise.resolve(null)]);
+            const [wf,ac,old]=await Promise.all([readExcel(workforce, { workforce: true }),readExcel(academy),previous?readExcel(previous):Promise.resolve(null)]);
             if(wf.length<2||ac.length<2)throw new Error('الملفات لا تحتوي على صفوف بيانات. راجع المرفقات.');
             if(!wf.some(r=>r?.length>=2)||!ac.some(r=>r?.length>=15))throw new Error('الملفات لا تحتوي على أعمدة البيانات الأساسية. راجع المرفقات.');
-            const seenIds=new Set(),duplicates=new Set();for(const row of wf.slice(1)){const id=cleanString(row?.[0]);if(!id)continue;if(seenIds.has(id))duplicates.add(id);seenIds.add(id);}
+            const wfHeader=findWorkforceHeaderInfo(wf),wfStart=wfHeader.found?wfHeader.headerRowIndex+1:1,wfIdCol=wfHeader.idCol;
+            const seenIds=new Set(),duplicates=new Set();for(const row of wf.slice(wfStart)){const id=cleanString(row?.[wfIdCol]);if(!id)continue;if(seenIds.has(id))duplicates.add(id);seenIds.add(id);}
             setLayoutMode('new',false);
             analyzeData(wf,ac,old);
             loaded=true;duplicateWorkforceIds=duplicates.size;analyzedFiles={workforceFile:workforce.name,academyFile:academy.name,oldAcademyFile:previous?.name||''};importedAt=new Date();$('resultsSection').classList.remove('hidden');syncMode();renderOverview();$('studioDialog').close();
